@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { UnifiedTool } from './registry.js';
 import { executeGrokCLI, resolveAskOptions } from '../utils/grokExecutor.js';
+import { runOrDetach } from './jobs.tool.js';
 import {
   EFFORT_LEVELS,
   ERROR_MESSAGES,
@@ -12,7 +13,7 @@ const PROMPT_DESC =
 const MODEL_DESC =
   'Grok model id to use (optional). Defaults to GROK_MODEL, else the CLI default.';
 const EFFORT_DESC =
-  'Reasoning effort level (optional): low | medium | high | xhigh | max. Defaults to GROK_EFFORT, else the CLI default. Higher effort is noticeably slower (high often exceeds 60s).';
+  'Reasoning effort level (optional): low | medium | high | xhigh | max. Defaults to GROK_EFFORT, else the CLI default. Higher effort is noticeably slower.';
 
 const askGrokArgsSchema = z.object({
   prompt: z.string().min(1).describe(PROMPT_DESC),
@@ -23,7 +24,7 @@ const askGrokArgsSchema = z.object({
 export const askGrokTool: UnifiedTool = {
   name: 'grok',
   description:
-    'Query xAI Grok (the Grok Build CLI) — strong at web research, direct critique / red-teaming, and code + analysis. Use @path to include files in the prompt. Answers can take over a minute; if your client cancels tool calls at 60s, use grok-start / grok-result instead.',
+    'Query xAI Grok (the Grok Build CLI) — strong at web research, direct critique / red-teaming, and code + analysis. Use @path to include files in the prompt. If the answer takes longer than ~45s, this returns a job_id instead; collect the answer with grok-result.',
   zodSchema: askGrokArgsSchema,
   annotations: {
     title: 'Query Grok (xAI)',
@@ -55,11 +56,17 @@ export const askGrokTool: UnifiedTool = {
       args.model as string | undefined,
       args.effort as string | undefined
     );
-    const result = await executeGrokCLI(
-      prompt,
-      { ...opts, signal },
-      onProgress
+    return runOrDetach(
+      `grok: ${prompt.slice(0, 80)}`,
+      async (jobSignal) => {
+        const result = await executeGrokCLI(
+          prompt,
+          { ...opts, signal: jobSignal },
+          onProgress
+        );
+        return `${STATUS_MESSAGES.GROK_RESPONSE}\n${result}`;
+      },
+      signal
     );
-    return `${STATUS_MESSAGES.GROK_RESPONSE}\n${result}`;
   },
 };

@@ -5,6 +5,7 @@ import {
   resolveSearchOptions,
 } from '../utils/grokExecutor.js';
 import { EFFORT_LEVELS } from '../constants.js';
+import { runOrDetach } from './jobs.tool.js';
 
 const QUERY_DESC =
   'Search query for web search. REQUIRED. Natural language or keywords. Grok searches the web (including X / Twitter) and synthesizes results.';
@@ -15,11 +16,8 @@ const MODEL_DESC =
 const EFFORT_DESC =
   'Reasoning effort (optional): low | medium | high | xhigh | max. Defaults to GROK_SEARCH_EFFORT, else low — higher effort mostly makes searches slower.';
 
-/**
- * Turn a search query into the prompt grok receives. Shared with the async
- * `grok-start` tool so both paths search the same way.
- */
-export function buildSearchPrompt(query: string, summarize = true): string {
+/** Turn a search query into the prompt grok receives. */
+function buildSearchPrompt(query: string, summarize = true): string {
   return summarize
     ? `Search the web for: "${query}". Provide a comprehensive summary of the findings with key facts, dates, and sources.`
     : `Search the web for: "${query}". Return the raw search results with sources.`;
@@ -35,7 +33,7 @@ const searchArgsSchema = z.object({
 export const searchTool: UnifiedTool = {
   name: 'web-search',
   description:
-    'Search the web (including X / Twitter) via Grok and synthesize results. Usually finishes in 30-60s; if your client cancels tool calls at 60s, use grok-start with mode "search" instead.',
+    'Search the web (including X / Twitter) via Grok and synthesize results. Usually takes 30-60s; if it takes longer than ~45s, this returns a job_id instead — collect the answer with grok-result.',
   zodSchema: searchArgsSchema,
   annotations: {
     title: 'Web Search (Grok)',
@@ -70,11 +68,17 @@ export const searchTool: UnifiedTool = {
       args.effort as string | undefined
     );
 
-    const result = await executeGrokCLI(
-      searchPrompt,
-      { ...opts, signal },
-      onProgress
+    return runOrDetach(
+      `web-search: ${query.slice(0, 80)}`,
+      async (jobSignal) => {
+        const result = await executeGrokCLI(
+          searchPrompt,
+          { ...opts, signal: jobSignal },
+          onProgress
+        );
+        return `Search results for "${query}":\n\n${result}`;
+      },
+      signal
     );
-    return `Search results for "${query}":\n\n${result}`;
   },
 };

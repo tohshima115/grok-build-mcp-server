@@ -1,43 +1,35 @@
 import { z } from 'zod';
 import { UnifiedTool } from './registry.js';
 import {
-  executeGrokCLI,
-  resolveAskOptions,
-  resolveSearchOptions,
-} from '../utils/grokExecutor.js';
-import {
   Job,
   cancelJob,
   elapsedSeconds,
   getJob,
+  removeJob,
   startJob,
   waitForJob,
 } from '../utils/jobManager.js';
-import { buildSearchPrompt } from './search.tool.js';
-import {
-  EFFORT_LEVELS,
-  ERROR_MESSAGES,
-  JOBS,
-  STATUS_MESSAGES,
-} from '../constants.js';
+import { JOBS } from '../constants.js';
 
-const PROMPT_DESC =
-  "The question or task for Grok (mode 'ask'), or the search query (mode 'search'). REQUIRED. Use @ prefix to include files.";
-const MODE_DESC =
-  "'ask' (default) works like the grok tool; 'search' works like the web-search tool, including its faster model/effort defaults.";
-const MODEL_DESC = 'Grok model id (optional). Same defaults as grok / web-search.';
-const EFFORT_DESC =
-  'Reasoning effort (optional): low | medium | high | xhigh | max. Same defaults as grok / web-search.';
-const JOB_ID_DESC = 'The job_id returned by grok-start. REQUIRED.';
+const JOB_ID_DESC =
+  'The job_id returned by grok or web-search when the answer was not ready yet. REQUIRED.';
 const WAIT_DESC = `Seconds to wait for the job to finish before returning (0-${JOBS.MAX_WAIT_SECONDS}, default ${JOBS.DEFAULT_WAIT_SECONDS}).`;
 
 const UNKNOWN_JOB =
   'Unknown job_id. Jobs are kept for 30 minutes after they finish and are lost when the MCP server restarts.';
 
-function requireJob(id: string): Job {
-  const job = getJob(id);
-  if (!job) throw new Error(UNKNOWN_JOB);
-  return job;
+function syncWaitMs(): number {
+  const raw = process.env.GROK_SYNC_WAIT_SECONDS;
+  const n = raw === undefined || raw === '' ? NaN : Number(raw);
+  const secs = Number.isFinite(n) && n >= 0 ? n : JOBS.SYNC_WAIT_SECONDS;
+  return secs === 0 ? Infinity : secs * 1000;
+}
+
+function stillRunning(job: Job): string {
+  return [
+    `Grok is still working on this (${elapsedSeconds(job)}s elapsed). The call returned early so it is not cut off by client tool-call timeouts.`,
+    `Call grok-result with job_id "${job.id}" to get the answer; repeat while it reports the job as still running.`,
+  ].join('\n');
 }
 
 /** Render a job's state, or throw if it failed so the call is marked isError. */
@@ -45,9 +37,9 @@ function formatJob(job: Job): string {
   const secs = elapsedSeconds(job);
   switch (job.status) {
     case 'running':
-      return `Job ${job.id} is still running (${secs}s elapsed). Call grok-result again with the same job_id.`;
+      return stillRunning(job);
     case 'completed':
-      return `Job ${job.id} completed in ${secs}s.\n${STATUS_MESSAGES.GROK_RESPONSE}\n${job.result}`;
+      return `Job ${job.id} completed in ${secs}s.\n\n${job.result}`;
     case 'cancelled':
       throw new Error(`Job ${job.id} was cancelled after ${secs}s.`);
     case 'failed':
@@ -55,68 +47,38 @@ function formatJob(job: Job): string {
   }
 }
 
-const startArgsSchema = z.object({
-  prompt: z.string().min(1).describe(PROMPT_DESC),
-  mode: z.enum(['ask', 'search']).default('ask').describe(MODE_DESC),
-  model: z.string().optional().describe(MODEL_DESC),
-  effort: z.enum(EFFORT_LEVELS).optional().describe(EFFORT_DESC),
-});
+/**
+ * Run `work` as a background job and wait for it up to GROK_SYNC_WAIT_SECONDS.
+ * Returns the answer if it finishes in time, otherwise a job_id to collect
+ * with grok-result. If the client cancels while we wait, the job is killed —
+ * nobody holds its job_id yet.
+ */
+export async function runOrDetach(
+  label: string,
+  work: (signal: AbortSignal) => Promise<string>,
+  signal?: AbortSignal
+): Promise<string> {
+  const job = startJob(label, work);
+  await waitForJob(job, syncWaitMs(), signal);
 
-export const grokStartTool: UnifiedTool = {
-  name: 'grok-start',
-  description:
-    'Start a Grok query or web search in the background and return a job_id immediately. Then call grok-result to collect the answer. Use this instead of grok / web-search when your client cancels tool calls after ~60s (e.g. the Claude desktop app) or for slow, high-effort queries.',
-  zodSchema: startArgsSchema,
-  annotations: {
-    title: 'Start Grok Job',
-    readOnlyHint: false,
-    destructiveHint: false,
-    idempotentHint: false,
-    openWorldHint: true,
-  },
-  inputSchema: {
-    type: 'object',
-    properties: {
-      prompt: { type: 'string', description: PROMPT_DESC },
-      mode: {
-        type: 'string',
-        enum: ['ask', 'search'],
-        default: 'ask',
-        description: MODE_DESC,
-      },
-      model: { type: 'string', description: MODEL_DESC },
-      effort: {
-        type: 'string',
-        enum: [...EFFORT_LEVELS],
-        description: EFFORT_DESC,
-      },
-    },
-    required: ['prompt'],
-  },
-  execute: async (args) => {
-    const prompt = (args.prompt as string)?.trim();
-    if (!prompt) {
-      throw new Error(ERROR_MESSAGES.NO_PROMPT_PROVIDED);
+  if (job.status === 'running') {
+    if (signal?.aborted) {
+      cancelJob(job);
+      throw new Error('Cancelled by client');
     }
-    const model = args.model as string | undefined;
-    const effort = args.effort as string | undefined;
-    const isSearch = args.mode === 'search';
+    return stillRunning(job);
+  }
 
-    const grokPrompt = isSearch ? buildSearchPrompt(prompt) : prompt;
-    const opts = isSearch
-      ? resolveSearchOptions(model, effort)
-      : resolveAskOptions(model, effort);
+  removeJob(job);
+  if (job.status === 'completed') return job.result as string;
+  throw new Error(job.error);
+}
 
-    const job = startJob(`${args.mode}: ${prompt.slice(0, 80)}`, (signal) =>
-      executeGrokCLI(grokPrompt, { ...opts, signal })
-    );
-
-    return [
-      `Started job ${job.id} (${isSearch ? 'web search' : 'grok query'}).`,
-      `Call grok-result with job_id "${job.id}" to collect the answer; each call waits up to ${JOBS.MAX_WAIT_SECONDS}s.`,
-    ].join('\n');
-  },
-};
+function requireJob(id: string): Job {
+  const job = getJob(id);
+  if (!job) throw new Error(UNKNOWN_JOB);
+  return job;
+}
 
 const resultArgsSchema = z.object({
   job_id: z.string().min(1).describe(JOB_ID_DESC),
@@ -131,7 +93,7 @@ const resultArgsSchema = z.object({
 export const grokResultTool: UnifiedTool = {
   name: 'grok-result',
   description:
-    'Get the result of a job started with grok-start. Waits up to wait_seconds for it to finish; if it is still running, call again with the same job_id.',
+    'Get the answer of a grok / web-search call that returned a job_id because it was still running. Waits up to wait_seconds; if still running, call again with the same job_id.',
   zodSchema: resultArgsSchema,
   annotations: {
     title: 'Get Grok Job Result',
@@ -167,7 +129,8 @@ const cancelArgsSchema = z.object({
 
 export const grokCancelTool: UnifiedTool = {
   name: 'grok-cancel',
-  description: 'Cancel a running grok-start job and stop its grok process.',
+  description:
+    'Cancel a still-running grok / web-search job and stop its grok process.',
   zodSchema: cancelArgsSchema,
   annotations: {
     title: 'Cancel Grok Job',

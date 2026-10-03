@@ -55,9 +55,8 @@ If `grok` is not on the spawned process's `PATH`, set its absolute path:
 |------|-------------|------|
 | `grok` | Query Grok (xAI) | `prompt` (required), `model`, `effort` |
 | `web-search` | Web search incl. X/Twitter, Grok-synthesized | `query` (required), `summarize`, `model`, `effort` |
-| `grok-start` | Start a query or search in the background, returns a `job_id` | `prompt` (required), `mode` (`ask` \| `search`), `model`, `effort` |
-| `grok-result` | Collect a `grok-start` job, waiting up to 50s per call | `job_id` (required), `wait_seconds` |
-| `grok-cancel` | Cancel a running job and stop its `grok` process | `job_id` (required) |
+| `grok-result` | Collect an answer that was still running, waiting up to 50s per call | `job_id` (required), `wait_seconds` |
+| `grok-cancel` | Cancel a still-running job and stop its `grok` process | `job_id` (required) |
 | `ping` | Health check | `message` (optional) |
 | `help` | List tools | — |
 
@@ -67,9 +66,9 @@ If `grok` is not on the spawned process's `PATH`, set its absolute path:
 
 Grok answers often take 20–90 seconds, and higher `effort` takes longer. Some MCP clients cancel any tool call after about 60 seconds no matter what; the Claude desktop app does this and ignores `MCP_TOOL_TIMEOUT` ([anthropics/claude-code#63379](https://github.com/anthropics/claude-code/issues/63379)).
 
-For those clients use the job tools: `grok-start` returns immediately, and `grok-result` waits at most 50 seconds per call, so no single request hits the limit. Call `grok-result` again while it reports the job as still running.
+So `grok` and `web-search` run Grok as a background job and wait for it for up to 45 seconds (`GROK_SYNC_WAIT_SECONDS`). If the answer is ready, it is returned as before. If not, the call returns a `job_id` instead of being cut off; `grok-result` then waits at most 50 seconds per call until the answer is ready. Set `GROK_SYNC_WAIT_SECONDS=0` to always wait for the answer in one call, for clients without such a limit.
 
-When a client cancels a call, the server now stops the `grok` process instead of leaving it running.
+When a client cancels a call, the server stops the `grok` process instead of leaving it running.
 
 ### Speed
 
@@ -81,7 +80,7 @@ Measured on the same search prompt (3 runs each):
 | medium | 45–91s |
 | high | 53–64s |
 
-`web-search` and `grok-start` with `mode: "search"` therefore default to `effort: low`. Override it per call with `effort` or globally with `GROK_SEARCH_EFFORT`.
+`web-search` therefore defaults to `effort: low`. Override it per call with `effort` or globally with `GROK_SEARCH_EFFORT`.
 
 ## Environment
 
@@ -89,9 +88,10 @@ Measured on the same search prompt (3 runs each):
 |----------|---------|
 | `GROK_CLI_PATH` | Absolute path to the `grok` binary (default: `grok` on PATH) |
 | `GROK_MODEL` | Default model for all calls (default: the CLI's default) |
-| `GROK_EFFORT` | Default effort for `grok` / `grok-start` in `ask` mode (default: the CLI's default) |
+| `GROK_EFFORT` | Default effort for `grok` (default: the CLI's default) |
 | `GROK_SEARCH_MODEL` | Default model for searches (default: `GROK_MODEL`) |
 | `GROK_SEARCH_EFFORT` | Default effort for searches (default: `low`) |
+| `GROK_SYNC_WAIT_SECONDS` | How long `grok` / `web-search` wait before returning a `job_id` (default: `45`, `0` always waits for the answer) |
 | `GROK_TIMEOUT_MS` | Kill a `grok` process after this many ms (default: `600000`, `0` disables) |
 | `GROK_MCP_DEBUG` | Set to any value to enable debug logging on stderr |
 

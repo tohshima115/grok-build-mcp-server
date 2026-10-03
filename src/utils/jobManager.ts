@@ -74,7 +74,7 @@ export function getJob(id: string): Job | undefined {
 
 /**
  * Wait until the job finishes, `ms` elapses, or `signal` aborts — whichever
- * comes first. Never cancels the job itself.
+ * comes first. `ms` may be Infinity. Never cancels the job itself.
  */
 export async function waitForJob(
   job: Job,
@@ -87,7 +87,8 @@ export async function waitForJob(
   await Promise.race([
     job.done,
     new Promise<void>((resolve) => {
-      timer = setTimeout(resolve, ms);
+      // setTimeout fires immediately for delays beyond 2^31-1 ms
+      if (Number.isFinite(ms)) timer = setTimeout(resolve, ms);
       onAbort = resolve;
       signal?.addEventListener('abort', onAbort, { once: true });
     }),
@@ -97,10 +98,19 @@ export async function waitForJob(
   return job;
 }
 
+export function removeJob(job: Job): void {
+  jobs.delete(job.id);
+}
+
 export function cancelJob(job: Job): void {
   if (job.status === 'running') {
     job.controller.abort();
   }
+}
+
+/** Stop every running grok process, e.g. when the server shuts down. */
+export function cancelAllJobs(): void {
+  for (const job of jobs.values()) cancelJob(job);
 }
 
 export function elapsedSeconds(job: Job): number {

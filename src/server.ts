@@ -16,6 +16,7 @@ import { Logger } from './utils/logger.js';
 import { PROTOCOL } from './constants.js';
 import { ServerConfig, ToolArguments } from './types.js';
 import { handleError } from './errors.js';
+import { cancelAllJobs } from './utils/jobManager.js';
 import {
   getToolDefinitions,
   getPromptDefinitions,
@@ -197,6 +198,14 @@ export class GrokMcpServer {
   async start(): Promise<void> {
     Logger.debug(`Starting ${this.config.name} v${this.config.version}`);
     const transport = new StdioServerTransport();
+    // Background jobs outlive the request that started them; make sure their
+    // grok processes do not outlive the server (children are not killed with
+    // their parent on Windows).
+    this.server.onclose = () => {
+      cancelAllJobs();
+      process.exit(0);
+    };
+    process.stdin.on('end', () => this.server.close());
     await this.server.connect(transport);
     Logger.debug(`${this.config.name} listening on stdio`);
   }

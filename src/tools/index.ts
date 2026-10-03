@@ -2,7 +2,7 @@
 import { toolRegistry } from './registry.js';
 import { askGrokTool } from './ask-grok.tool.js';
 import { searchTool } from './search.tool.js';
-import { grokStartTool, grokResultTool, grokCancelTool } from './jobs.tool.js';
+import { grokResultTool, grokCancelTool } from './jobs.tool.js';
 import { pingTool, helpTool } from './simple-tools.js';
 
 toolRegistry.push(
@@ -10,8 +10,7 @@ toolRegistry.push(
   askGrokTool,
   searchTool,
 
-  // Async job tools (for clients with short tool-call timeouts)
-  grokStartTool,
+  // Follow-ups for answers that outlast one call
   grokResultTool,
   grokCancelTool,
 

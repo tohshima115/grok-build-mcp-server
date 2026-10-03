@@ -49,11 +49,14 @@ export const DEFAULTS = {
   SEARCH_EFFORT: 'low',
 } as const;
 
-// Async job tools (grok-start / grok-result / grok-cancel)
+// Background jobs behind grok / web-search, collected with grok-result.
 export const JOBS = {
   // Many MCP clients (e.g. the Claude desktop app) cancel any tool call at
   // ~60s regardless of progress notifications, so every wait stays below that.
-  DEFAULT_WAIT_SECONDS: 40,
+  // GROK_SYNC_WAIT_SECONDS — how long grok / web-search wait before handing
+  // back a job_id (0 waits until grok finishes, the pre-job behaviour)
+  SYNC_WAIT_SECONDS: 45,
+  DEFAULT_WAIT_SECONDS: 45,
   MAX_WAIT_SECONDS: 50,
   // Finished jobs are dropped after this long
   RETENTION_MS: 30 * 60 * 1000,
