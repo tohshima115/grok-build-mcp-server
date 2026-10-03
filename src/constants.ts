@@ -38,3 +38,23 @@ export const CLI = {
   },
   OUTPUT_JSON: 'json',
 } as const;
+
+export const EFFORT_LEVELS = ['low', 'medium', 'high', 'xhigh', 'max'] as const;
+
+// Defaults, each overridable via the environment variable named in the comment.
+export const DEFAULTS = {
+  // GROK_TIMEOUT_MS — hard limit for one grok process (0 disables)
+  TIMEOUT_MS: 10 * 60 * 1000,
+  // GROK_SEARCH_EFFORT — web search needs fast lookups more than deep reasoning
+  SEARCH_EFFORT: 'low',
+} as const;
+
+// Async job tools (grok-start / grok-result / grok-cancel)
+export const JOBS = {
+  // Many MCP clients (e.g. the Claude desktop app) cancel any tool call at
+  // ~60s regardless of progress notifications, so every wait stays below that.
+  DEFAULT_WAIT_SECONDS: 40,
+  MAX_WAIT_SECONDS: 50,
+  // Finished jobs are dropped after this long
+  RETENTION_MS: 30 * 60 * 1000,
+} as const;

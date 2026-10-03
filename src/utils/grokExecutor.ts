@@ -1,9 +1,10 @@
 import { executeCommand } from './commandExecutor.js';
-import { CLI } from '../constants.js';
+import { CLI, DEFAULTS } from '../constants.js';
 
 export interface GrokOptions {
   model?: string;
   effort?: string;
+  signal?: AbortSignal;
 }
 
 /**
@@ -12,6 +13,40 @@ export interface GrokOptions {
  */
 function grokCommand(): string {
   return process.env.GROK_CLI_PATH || CLI.COMMANDS.GROK;
+}
+
+function timeoutMs(): number {
+  const raw = process.env.GROK_TIMEOUT_MS;
+  if (raw === undefined || raw === '') return DEFAULTS.TIMEOUT_MS;
+  const n = Number(raw);
+  return Number.isFinite(n) && n >= 0 ? n : DEFAULTS.TIMEOUT_MS;
+}
+
+/**
+ * Model / effort for a general `grok` query: explicit args win, then
+ * GROK_MODEL / GROK_EFFORT, then the grok CLI's own configuration.
+ */
+export function resolveAskOptions(model?: string, effort?: string) {
+  return {
+    model: model || process.env.GROK_MODEL || undefined,
+    effort: effort || process.env.GROK_EFFORT || undefined,
+  };
+}
+
+/**
+ * Model / effort for a web search: explicit args win, then
+ * GROK_SEARCH_MODEL / GROK_SEARCH_EFFORT, then GROK_MODEL, and effort
+ * falls back to `low` — deeper reasoning mostly makes searches slower.
+ */
+export function resolveSearchOptions(model?: string, effort?: string) {
+  return {
+    model:
+      model ||
+      process.env.GROK_SEARCH_MODEL ||
+      process.env.GROK_MODEL ||
+      undefined,
+    effort: effort || process.env.GROK_SEARCH_EFFORT || DEFAULTS.SEARCH_EFFORT,
+  };
 }
 
 /**
@@ -63,6 +98,9 @@ export async function executeGrokCLI(
   // -p must come last; its value is the prompt.
   args.push(CLI.FLAGS.PRINT, prompt);
 
-  const raw = await executeCommand(grokCommand(), args, onProgress);
+  const raw = await executeCommand(grokCommand(), args, onProgress, {
+    signal: opts.signal,
+    timeoutMs: timeoutMs(),
+  });
   return extractText(raw);
 }
