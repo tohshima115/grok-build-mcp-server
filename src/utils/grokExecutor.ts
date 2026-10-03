@@ -22,6 +22,11 @@ function timeoutMs(): number {
   return Number.isFinite(n) && n >= 0 ? n : DEFAULTS.TIMEOUT_MS;
 }
 
+/** Comma-separated built-in grok tools to remove; empty string allows all. */
+function disallowedTools(): string {
+  return process.env.GROK_DISALLOWED_TOOLS ?? DEFAULTS.DISALLOWED_TOOLS;
+}
+
 /**
  * Model / effort for a general `grok` query: explicit args win, then
  * GROK_MODEL / GROK_EFFORT, then the grok CLI's own configuration.
@@ -92,6 +97,10 @@ export async function executeGrokCLI(
   }
   if (opts.effort) {
     args.push(CLI.FLAGS.EFFORT, opts.effort);
+  }
+  const disallowed = disallowedTools();
+  if (disallowed) {
+    args.push(CLI.FLAGS.DISALLOWED_TOOLS, disallowed);
   }
   args.push(CLI.FLAGS.OUTPUT_FORMAT, CLI.OUTPUT_JSON);
 

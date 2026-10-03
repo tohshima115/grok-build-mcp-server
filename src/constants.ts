@@ -35,6 +35,7 @@ export const CLI = {
     OUTPUT_FORMAT: '--output-format',
     MODEL: '-m',
     EFFORT: '--effort',
+    DISALLOWED_TOOLS: '--disallowed-tools',
   },
   OUTPUT_JSON: 'json',
 } as const;
@@ -47,6 +48,12 @@ export const DEFAULTS = {
   TIMEOUT_MS: 10 * 60 * 1000,
   // GROK_SEARCH_EFFORT — web search needs fast lookups more than deep reasoning
   SEARCH_EFFORT: 'low',
+  // GROK_DISALLOWED_TOOLS — grok's `workflow` tool starts research in the
+  // background and reports back later, which a one-shot `grok -p` never
+  // receives: the call either returns only an "in progress" note or the
+  // process lingers until the workflow ends. Without it grok researches
+  // inline and exits with the full answer.
+  DISALLOWED_TOOLS: 'workflow',
 } as const;
 
 // Background jobs behind grok / web-search, collected with grok-result.
