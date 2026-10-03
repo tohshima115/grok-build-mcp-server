@@ -81,7 +81,7 @@ Measured on the same search prompt (3 runs each):
 | medium | 45–91s |
 | high | 53–64s |
 
-`web-search` and `grok-start` with `mode: "search"` therefore default to `effort: low`. A fast model such as `grok-4.7-build-fast` cuts search time further (about 21s vs 31–40s in our tests); set it with `GROK_SEARCH_MODEL`.
+`web-search` and `grok-start` with `mode: "search"` therefore default to `effort: low`. Override it per call with `effort` or globally with `GROK_SEARCH_EFFORT`.
 
 ## Environment
 

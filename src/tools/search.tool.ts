@@ -11,7 +11,7 @@ const QUERY_DESC =
 const SUMMARIZE_DESC =
   'Return a synthesized summary (default true) vs raw results.';
 const MODEL_DESC =
-  'Grok model id (optional). Defaults to GROK_SEARCH_MODEL, then GROK_MODEL, then the CLI default. A fast model such as grok-4.7-build-fast cuts search time noticeably.';
+  'Grok model id (optional). Defaults to GROK_SEARCH_MODEL, then GROK_MODEL, then the CLI default.';
 const EFFORT_DESC =
   'Reasoning effort (optional): low | medium | high | xhigh | max. Defaults to GROK_SEARCH_EFFORT, else low — higher effort mostly makes searches slower.';
 
@@ -21,7 +21,7 @@ const EFFORT_DESC =
  */
 export function buildSearchPrompt(query: string, summarize = true): string {
   return summarize
-    ? `Search the web for: "${query}". Summarize the findings concisely, with key facts, dates, and sources.`
+    ? `Search the web for: "${query}". Provide a comprehensive summary of the findings with key facts, dates, and sources.`
     : `Search the web for: "${query}". Return the raw search results with sources.`;
 }
 
@@ -35,7 +35,7 @@ const searchArgsSchema = z.object({
 export const searchTool: UnifiedTool = {
   name: 'web-search',
   description:
-    'Search the web (including X / Twitter) via Grok and synthesize results. Usually finishes in 15-40s; if your client cancels tool calls at 60s, use grok-start with mode "search" instead.',
+    'Search the web (including X / Twitter) via Grok and synthesize results. Usually finishes in 30-60s; if your client cancels tool calls at 60s, use grok-start with mode "search" instead.',
   zodSchema: searchArgsSchema,
   annotations: {
     title: 'Web Search (Grok)',
