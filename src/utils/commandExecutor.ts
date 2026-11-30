@@ -7,6 +7,10 @@ export interface ExecuteOptions {
   signal?: AbortSignal;
   /** Kill the child after this many ms. 0 or undefined disables the limit. */
   timeoutMs?: number;
+  /** Working directory for the child (default: this process's cwd). */
+  cwd?: string;
+  /** Receives stderr chunks as they arrive (also on a successful exit). */
+  onStderr?: (chunk: string) => void;
 }
 
 /**
@@ -23,7 +27,7 @@ export async function executeCommand(
   options: ExecuteOptions = {}
 ): Promise<string> {
   return new Promise((resolve, reject) => {
-    const { signal, timeoutMs } = options;
+    const { signal, timeoutMs, cwd, onStderr } = options;
     if (signal?.aborted) {
       reject(new Error('Cancelled before start'));
       return;
@@ -33,6 +37,7 @@ export async function executeCommand(
     Logger.commandExecution(command, args, startTime);
 
     const child = spawn(command, args, {
+      cwd,
       env: process.env,
       shell: false,
       stdio: ['ignore', 'pipe', 'pipe'],
@@ -77,7 +82,9 @@ export async function executeCommand(
     });
 
     child.stderr.on('data', (data) => {
-      stderr += data.toString();
+      const chunk = data.toString();
+      stderr += chunk;
+      onStderr?.(chunk);
     });
 
     child.on('error', (error: NodeJS.ErrnoException) => {

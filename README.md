@@ -62,13 +62,32 @@ If `grok` is not on the spawned process's `PATH`, set its absolute path:
 
 `effort` accepts: `low`, `medium`, `high`, `xhigh`, `max`. Include files in a prompt with the `@` prefix.
 
-### Long-running queries and 60-second client timeouts
+### Long-running queries and proxy / client timeouts
 
-Grok answers often take 20–90 seconds, and higher `effort` takes longer. Some MCP clients cancel any tool call after about 60 seconds no matter what; the Claude desktop app does this and ignores `MCP_TOOL_TIMEOUT` ([anthropics/claude-code#63379](https://github.com/anthropics/claude-code/issues/63379)).
+Grok answers often take 20–90 seconds, and higher `effort` takes longer. Proxies cut long requests (Cloudflare at about 100 seconds), and some MCP clients cancel any tool call after a fixed time.
 
-So `grok` and `web-search` run Grok as a background job and wait for it for up to 45 seconds (`GROK_SYNC_WAIT_SECONDS`). If the answer is ready, it is returned as before. If not, the call returns a `job_id` instead of being cut off; `grok-result` then waits at most 50 seconds per call until the answer is ready. Set `GROK_SYNC_WAIT_SECONDS=0` to always wait for the answer in one call, for clients without such a limit.
+So `grok` and `web-search` run Grok as a background job and wait for it for up to 75 seconds (`GROK_SYNC_WAIT_SECONDS`). If the answer is ready, it is returned as before. If not, the call returns a `job_id` instead of being cut off; `grok-result` then waits 75 seconds per call by default (`wait_seconds`, at most 80) until the answer is ready. Jobs live in the server process, so a later `grok-result` finds the job even if the earlier HTTP request dropped. While a call waits, the server sends a progress notification (or, in HTTP mode without a progress token, a logging notification) every 25 seconds so the stream never looks idle.
+
+Clients that cancel tool calls at about 60 seconds (the Claude desktop app ignores `MCP_TOOL_TIMEOUT`, [anthropics/claude-code#63379](https://github.com/anthropics/claude-code/issues/63379)) need `GROK_SYNC_WAIT_SECONDS=45` and `wait_seconds` of 45 or less. `GROK_SYNC_WAIT_SECONDS=0` always waits for the answer in one call; do not use it behind a proxy.
 
 When a client cancels a call, the server stops the `grok` process instead of leaving it running.
+
+### Read-only
+
+This server is for research and advice, not for editing. Every call runs `grok -p` with `--permission-mode plan` and `--sandbox read-only` (override the profile with `GROK_SANDBOX`, empty string omits it). The sandbox is enforced on Linux (Landlock) and macOS; on Windows grok only prints a warning. In plan mode a headless run refuses any tool call that needs approval (for example a shell command outside grok's read-only list) and the turn stops; the server then returns an error naming the refused call instead of a partial answer.
+
+grok runs in `GROK_WORKDIR`, or the directory the server was started in.
+
+### HTTP mode
+
+By default the server speaks stdio. Set `GROK_MCP_HTTP=1` or `GROK_MCP_PORT` to serve Streamable HTTP instead:
+
+```bash
+GROK_MCP_PORT=8791 GROK_WORKDIR=/srv/grok-scratch node dist/index.js
+# MCP endpoint: http://127.0.0.1:8791/mcp   health: GET /health
+```
+
+The HTTP server is stateless (no `Mcp-Session-Id`). It asks for no API key of its own. When `CF_ACCESS_TEAM_DOMAIN` and `CF_ACCESS_AUD` are both set, every `/mcp` request must carry a valid Cloudflare Access JWT (`Cf-Access-Jwt-Assertion`) whose email is in `CF_ACCESS_ALLOWED_EMAILS`; otherwise it gets `403`. Without those two variables there is no check, so keep the default `127.0.0.1` binding.
 
 ### Background workflows are disabled
 
@@ -95,9 +114,17 @@ Measured on the same search prompt (3 runs each):
 | `GROK_EFFORT` | Default effort for `grok` (default: the CLI's default) |
 | `GROK_SEARCH_MODEL` | Default model for searches (default: `GROK_MODEL`) |
 | `GROK_SEARCH_EFFORT` | Default effort for searches (default: `low`) |
-| `GROK_SYNC_WAIT_SECONDS` | How long `grok` / `web-search` wait before returning a `job_id` (default: `45`, `0` always waits for the answer) |
+| `GROK_SYNC_WAIT_SECONDS` | How long `grok` / `web-search` wait before returning a `job_id` (default: `75`, `0` always waits for the answer) |
 | `GROK_DISALLOWED_TOOLS` | Built-in grok tools to remove, comma-separated (default: `workflow`, see below; empty string allows all) |
+| `GROK_SANDBOX` | grok sandbox profile (default: `read-only`; empty string omits `--sandbox`) |
+| `GROK_WORKDIR` | Directory grok runs in (default: the server's startup directory) |
 | `GROK_TIMEOUT_MS` | Kill a `grok` process after this many ms (default: `600000`, `0` disables) |
+| `GROK_MCP_HTTP` | `1` serves Streamable HTTP instead of stdio |
+| `GROK_MCP_HOST` | HTTP bind address (default: `127.0.0.1`) |
+| `GROK_MCP_PORT` | HTTP port (default: `8791`); setting it also turns on HTTP mode |
+| `CF_ACCESS_TEAM_DOMAIN` | Cloudflare Access team domain, e.g. `<team>.cloudflareaccess.com` (with `CF_ACCESS_AUD`, turns on the JWT check) |
+| `CF_ACCESS_AUD` | Access application audience (AUD) tag |
+| `CF_ACCESS_ALLOWED_EMAILS` | Comma-separated emails allowed through the JWT check (empty refuses everyone) |
 | `GROK_MCP_DEBUG` | Set to any value to enable debug logging on stderr |
 
 ## License

@@ -21,7 +21,10 @@ export const STATUS_MESSAGES = {
 export const PROTOCOL = {
   NOTIFICATIONS: {
     PROGRESS: 'notifications/progress',
+    MESSAGE: 'notifications/message',
   },
+  // Progress / keepalive cadence while a tool call waits. Well under
+  // Cloudflare's ~100s idle cut-off for proxied responses.
   KEEPALIVE_INTERVAL: 25000,
 } as const;
 
@@ -36,8 +39,13 @@ export const CLI = {
     MODEL: '-m',
     EFFORT: '--effort',
     DISALLOWED_TOOLS: '--disallowed-tools',
+    PERMISSION_MODE: '--permission-mode',
+    SANDBOX: '--sandbox',
   },
   OUTPUT_JSON: 'json',
+  // This server is for research and advice, never for editing files: grok
+  // runs in plan mode, so it does not change anything on its own.
+  PERMISSION_MODE_PLAN: 'plan',
 } as const;
 
 export const EFFORT_LEVELS = ['low', 'medium', 'high', 'xhigh', 'max'] as const;
@@ -54,17 +62,45 @@ export const DEFAULTS = {
   // process lingers until the workflow ends. Without it grok researches
   // inline and exits with the full answer.
   DISALLOWED_TOOLS: 'workflow',
+  // GROK_SANDBOX — grok's OS-level sandbox profile (read everywhere, write
+  // only ~/.grok and temp dirs, no child-process network on Linux). Empty
+  // string omits the flag. Not enforced on Windows (grok only warns).
+  SANDBOX: 'read-only',
 } as const;
 
 // Background jobs behind grok / web-search, collected with grok-result.
 export const JOBS = {
-  // Many MCP clients (e.g. the Claude desktop app) cancel any tool call at
-  // ~60s regardless of progress notifications, so every wait stays below that.
+  // Every wait stays well below Cloudflare's ~100s proxy timeout, so a call
+  // through Cloudflare Tunnel is never cut off; longer answers hand back a
+  // job_id instead.
   // GROK_SYNC_WAIT_SECONDS — how long grok / web-search wait before handing
-  // back a job_id (0 waits until grok finishes, the pre-job behaviour)
-  SYNC_WAIT_SECONDS: 45,
-  DEFAULT_WAIT_SECONDS: 45,
-  MAX_WAIT_SECONDS: 50,
+  // back a job_id (0 waits until grok finishes; never use that behind a proxy)
+  SYNC_WAIT_SECONDS: 75,
+  DEFAULT_WAIT_SECONDS: 75,
+  MAX_WAIT_SECONDS: 80,
   // Finished jobs are dropped after this long
   RETENTION_MS: 30 * 60 * 1000,
+} as const;
+
+// Streamable HTTP mode (GROK_MCP_HTTP=1 or GROK_MCP_PORT set).
+export const HTTP = {
+  // GROK_MCP_HOST
+  DEFAULT_HOST: '127.0.0.1',
+  // GROK_MCP_PORT
+  DEFAULT_PORT: 8791,
+  MCP_PATH: '/mcp',
+  HEALTH_PATH: '/health',
+  MAX_BODY_BYTES: 4 * 1024 * 1024,
+} as const;
+
+// Cloudflare Access JWT check (only when CF_ACCESS_TEAM_DOMAIN and
+// CF_ACCESS_AUD are both set).
+export const CF_ACCESS = {
+  JWT_HEADER: 'cf-access-jwt-assertion',
+  CERTS_PATH: '/cdn-cgi/access/certs',
+  CERTS_TTL_MS: 60 * 60 * 1000,
+  // Minimum gap between refetches triggered by an unknown key id
+  CERTS_REFETCH_MIN_MS: 60 * 1000,
+  CERTS_FETCH_TIMEOUT_MS: 10 * 1000,
+  CLOCK_SKEW_SECONDS: 60,
 } as const;

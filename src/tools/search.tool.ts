@@ -33,7 +33,7 @@ const searchArgsSchema = z.object({
 export const searchTool: UnifiedTool = {
   name: 'web-search',
   description:
-    'Search the web (including X / Twitter) via Grok and synthesize results. Usually takes 30-60s; if it takes longer than ~45s, this returns a job_id instead — collect the answer with grok-result.',
+    'Search the web (including X / Twitter) via Grok and synthesize results. Usually takes 30-60s; if it takes longer than ~75s (GROK_SYNC_WAIT_SECONDS), this returns a job_id instead — collect the answer with grok-result.',
   zodSchema: searchArgsSchema,
   annotations: {
     title: 'Web Search (Grok)',

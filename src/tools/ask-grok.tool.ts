@@ -24,11 +24,11 @@ const askGrokArgsSchema = z.object({
 export const askGrokTool: UnifiedTool = {
   name: 'grok',
   description:
-    'Query xAI Grok (the Grok Build CLI) — strong at web research, direct critique / red-teaming, and code + analysis. Use @path to include files in the prompt. If the answer takes longer than ~45s, this returns a job_id instead; collect the answer with grok-result.',
+    'Query xAI Grok (the Grok Build CLI) — strong at web research, direct critique / red-teaming, and code + analysis. Use @path to include files in the prompt. Read-only: Grok runs in plan mode and cannot edit files. If the answer takes longer than ~75s (GROK_SYNC_WAIT_SECONDS), this returns a job_id instead; collect the answer with grok-result.',
   zodSchema: askGrokArgsSchema,
   annotations: {
     title: 'Query Grok (xAI)',
-    readOnlyHint: false,
+    readOnlyHint: true,
     destructiveHint: false,
     idempotentHint: false,
     openWorldHint: true,
