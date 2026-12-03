@@ -33,18 +33,6 @@ export interface HttpSettings {
   port: number;
 }
 
-function isTruthy(value: string | undefined): boolean {
-  return /^(1|true|yes|on)$/i.test((value ?? '').trim());
-}
-
-/** HTTP mode when GROK_MCP_HTTP is truthy or GROK_MCP_PORT is set. */
-export function httpModeRequested(): boolean {
-  return (
-    isTruthy(process.env.GROK_MCP_HTTP) ||
-    (process.env.GROK_MCP_PORT ?? '').trim() !== ''
-  );
-}
-
 export function resolveHttpSettings(): HttpSettings {
   const host = process.env.GROK_MCP_HOST?.trim() || HTTP.DEFAULT_HOST;
   const rawPort = (process.env.GROK_MCP_PORT ?? '').trim();

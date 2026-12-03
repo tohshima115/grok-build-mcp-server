@@ -6,6 +6,7 @@ import {
 } from '../utils/grokExecutor.js';
 import { EFFORT_LEVELS } from '../constants.js';
 import { runOrDetach } from './jobs.tool.js';
+import { syncWaitNote } from '../utils/waitConfig.js';
 
 const QUERY_DESC =
   'Search query for web search. REQUIRED. Natural language or keywords. Grok searches the web (including X / Twitter) and synthesizes results.';
@@ -33,7 +34,7 @@ const searchArgsSchema = z.object({
 export const searchTool: UnifiedTool = {
   name: 'web-search',
   description:
-    'Search the web (including X / Twitter) via Grok and synthesize results. Usually takes 30-60s; if it takes longer than ~75s (GROK_SYNC_WAIT_SECONDS), this returns a job_id instead — collect the answer with grok-result.',
+    `Search the web (including X / Twitter) via Grok and synthesize results. Usually takes 30-60s. ${syncWaitNote()}`,
   zodSchema: searchArgsSchema,
   annotations: {
     title: 'Web Search (Grok)',

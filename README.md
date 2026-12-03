@@ -64,11 +64,21 @@ If `grok` is not on the spawned process's `PATH`, set its absolute path:
 
 ### Long-running queries and proxy / client timeouts
 
-Grok answers often take 20–90 seconds, and higher `effort` takes longer. Proxies cut long requests (Cloudflare at about 100 seconds), and some MCP clients cancel any tool call after a fixed time.
+Grok answers often take 20–90 seconds, and higher `effort` takes longer. The Cloudflare MCP portal fails any upstream tool call after 60 seconds (not configurable), and some MCP clients cancel at about the same point (the Claude desktop app ignores `MCP_TOOL_TIMEOUT`, [anthropics/claude-code#63379](https://github.com/anthropics/claude-code/issues/63379)).
 
-So `grok` and `web-search` run Grok as a background job and wait for it for up to 75 seconds (`GROK_SYNC_WAIT_SECONDS`). If the answer is ready, it is returned as before. If not, the call returns a `job_id` instead of being cut off; `grok-result` then waits 75 seconds per call by default (`wait_seconds`, at most 80) until the answer is ready. Jobs live in the server process, so a later `grok-result` finds the job even if the earlier HTTP request dropped. While a call waits, the server sends a progress notification (or, in HTTP mode without a progress token, a logging notification) every 25 seconds so the stream never looks idle.
+So `grok` and `web-search` run Grok as a background job and wait only a short time for it. If the answer is ready, it is returned directly. If not, the call returns a `job_id`; call `grok-result` with it, repeatedly, until the answer is ready. The default waits all stay under 60 seconds:
 
-Clients that cancel tool calls at about 60 seconds (the Claude desktop app ignores `MCP_TOOL_TIMEOUT`, [anthropics/claude-code#63379](https://github.com/anthropics/claude-code/issues/63379)) need `GROK_SYNC_WAIT_SECONDS=45` and `wait_seconds` of 45 or less. `GROK_SYNC_WAIT_SECONDS=0` always waits for the answer in one call; do not use it behind a proxy.
+| Wait | HTTP mode | stdio mode |
+|------|-----------|------------|
+| First `grok` / `web-search` call (`GROK_SYNC_WAIT_SECONDS`) | 20s | 45s |
+| `grok-result` default (`wait_seconds`) | 40s | 40s |
+| `grok-result` maximum | 50s | 50s |
+
+Jobs live in the server process, so a later `grok-result` finds the job even if an earlier `grok-result` request dropped. If the first call is cut off before it returns a `job_id`, the job is stopped, which is why the HTTP first wait is so short.
+
+While a call waits, the server sends a progress notification (or, in HTTP mode without a progress token, a logging notification) every 25 seconds so the stream does not look idle. These do not extend the portal's 60-second limit.
+
+Keep `GROK_SYNC_WAIT_SECONDS` well under 60 behind the portal. `GROK_SYNC_WAIT_SECONDS=0` always waits for the answer in one call; do not use it behind a proxy.
 
 When a client cancels a call, the server stops the `grok` process instead of leaving it running.
 
@@ -114,7 +124,7 @@ Measured on the same search prompt (3 runs each):
 | `GROK_EFFORT` | Default effort for `grok` (default: the CLI's default) |
 | `GROK_SEARCH_MODEL` | Default model for searches (default: `GROK_MODEL`) |
 | `GROK_SEARCH_EFFORT` | Default effort for searches (default: `low`) |
-| `GROK_SYNC_WAIT_SECONDS` | How long `grok` / `web-search` wait before returning a `job_id` (default: `75`, `0` always waits for the answer) |
+| `GROK_SYNC_WAIT_SECONDS` | How long `grok` / `web-search` wait before returning a `job_id` (default: `20` in HTTP mode, `45` in stdio mode; `0` always waits for the answer) |
 | `GROK_DISALLOWED_TOOLS` | Built-in grok tools to remove, comma-separated (default: `workflow`, see below; empty string allows all) |
 | `GROK_SANDBOX` | grok sandbox profile (default: `read-only`; empty string omits `--sandbox`) |
 | `GROK_WORKDIR` | Directory grok runs in (default: the server's startup directory) |

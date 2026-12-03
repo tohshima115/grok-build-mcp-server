@@ -11,7 +11,8 @@
  */
 
 import { GrokMcpServer } from './server.js';
-import { httpModeRequested, resolveHttpSettings, startHttpServer } from './http.js';
+import { resolveHttpSettings, startHttpServer } from './http.js';
+import { httpModeRequested } from './utils/waitConfig.js';
 import { assertWorkdir } from './utils/grokExecutor.js';
 import { createRequire } from 'module';
 

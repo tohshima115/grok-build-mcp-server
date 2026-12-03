@@ -10,6 +10,7 @@ import {
   waitForJob,
 } from '../utils/jobManager.js';
 import { JOBS } from '../constants.js';
+import { syncWaitSeconds } from '../utils/waitConfig.js';
 
 const JOB_ID_DESC =
   'The job_id returned by grok or web-search when the answer was not ready yet. REQUIRED.';
@@ -19,9 +20,7 @@ const UNKNOWN_JOB =
   'Unknown job_id. Jobs are kept for 30 minutes after they finish and are lost when the MCP server restarts.';
 
 function syncWaitMs(): number {
-  const raw = process.env.GROK_SYNC_WAIT_SECONDS;
-  const n = raw === undefined || raw === '' ? NaN : Number(raw);
-  const secs = Number.isFinite(n) && n >= 0 ? n : JOBS.SYNC_WAIT_SECONDS;
+  const secs = syncWaitSeconds();
   return secs === 0 ? Infinity : secs * 1000;
 }
 

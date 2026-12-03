@@ -1,5 +1,7 @@
 import { z } from 'zod';
 import { UnifiedTool } from './registry.js';
+import { JOBS } from '../constants.js';
+import { syncWaitNote } from '../utils/waitConfig.js';
 
 export const pingTool: UnifiedTool = {
   name: 'ping',
@@ -42,12 +44,13 @@ export const helpTool: UnifiedTool = {
       '',
       '• grok        — Query Grok (xAI). Args: prompt (required), model, effort.',
       '• web-search  — Web search incl. X/Twitter, Grok-synthesized. Args: query (required), summarize, model, effort.',
-      '• grok-result — Collect an answer that was still running, waiting 75s per call by default (at most 80s). Args: job_id (required), wait_seconds.',
+      `• grok-result — Collect an answer that was still running, waiting ${JOBS.DEFAULT_WAIT_SECONDS}s per call by default (at most ${JOBS.MAX_WAIT_SECONDS}s). Args: job_id (required), wait_seconds.`,
       '• grok-cancel — Cancel a still-running job. Args: job_id (required).',
       '• ping        — Health check. Args: message (optional).',
       '• help        — This message.',
       '',
-      'grok and web-search return a job_id instead of an answer when Grok takes longer than ~75s (GROK_SYNC_WAIT_SECONDS), so no call is cut off by proxy timeouts (e.g. Cloudflare at ~100s).',
+      `grok and web-search: ${syncWaitNote()}`,
+      'The default waits stay under the 60s tool-call limit of the Cloudflare MCP portal and of many MCP clients.',
       'Grok runs read-only: --permission-mode plan and the read-only sandbox profile (GROK_SANDBOX). It is for research and advice, not for editing files.',
       'Auth: uses the grok login of the machine running this server. Override the binary with GROK_CLI_PATH.',
     ].join('\n');

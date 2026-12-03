@@ -23,8 +23,9 @@ export const PROTOCOL = {
     PROGRESS: 'notifications/progress',
     MESSAGE: 'notifications/message',
   },
-  // Progress / keepalive cadence while a tool call waits. Well under
-  // Cloudflare's ~100s idle cut-off for proxied responses.
+  // Progress / keepalive cadence while a tool call waits. Keeps the stream
+  // from looking idle; it does not extend the Cloudflare MCP portal's hard
+  // 60s limit per tool call, which the waits in JOBS have to fit under.
   KEEPALIVE_INTERVAL: 25000,
 } as const;
 
@@ -70,14 +71,19 @@ export const DEFAULTS = {
 
 // Background jobs behind grok / web-search, collected with grok-result.
 export const JOBS = {
-  // Every wait stays well below Cloudflare's ~100s proxy timeout, so a call
-  // through Cloudflare Tunnel is never cut off; longer answers hand back a
-  // job_id instead.
+  // The Cloudflare MCP portal fails any upstream tool call after 60s (not
+  // configurable, not extended by progress notifications), and several MCP
+  // clients use the same limit. Every default wait stays below it; longer
+  // answers hand back a job_id instead.
   // GROK_SYNC_WAIT_SECONDS — how long grok / web-search wait before handing
-  // back a job_id (0 waits until grok finishes; never use that behind a proxy)
-  SYNC_WAIT_SECONDS: 75,
-  DEFAULT_WAIT_SECONDS: 75,
-  MAX_WAIT_SECONDS: 80,
+  // back a job_id (0 waits until grok finishes; never use that behind a proxy).
+  // HTTP is shorter: if the portal cuts the first call, the job is killed and
+  // the client never learns its job_id.
+  HTTP_SYNC_WAIT_SECONDS: 20,
+  STDIO_SYNC_WAIT_SECONDS: 45,
+  // grok-result wait_seconds, both modes
+  DEFAULT_WAIT_SECONDS: 40,
+  MAX_WAIT_SECONDS: 50,
   // Finished jobs are dropped after this long
   RETENTION_MS: 30 * 60 * 1000,
 } as const;

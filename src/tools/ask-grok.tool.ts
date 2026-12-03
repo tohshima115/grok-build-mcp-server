@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { UnifiedTool } from './registry.js';
 import { executeGrokCLI, resolveAskOptions } from '../utils/grokExecutor.js';
 import { runOrDetach } from './jobs.tool.js';
+import { syncWaitNote } from '../utils/waitConfig.js';
 import {
   EFFORT_LEVELS,
   ERROR_MESSAGES,
@@ -24,7 +25,7 @@ const askGrokArgsSchema = z.object({
 export const askGrokTool: UnifiedTool = {
   name: 'grok',
   description:
-    'Query xAI Grok (the Grok Build CLI) — strong at web research, direct critique / red-teaming, and code + analysis. Use @path to include files in the prompt. Read-only: Grok runs in plan mode and cannot edit files. If the answer takes longer than ~75s (GROK_SYNC_WAIT_SECONDS), this returns a job_id instead; collect the answer with grok-result.',
+    `Query xAI Grok (the Grok Build CLI) — strong at web research, direct critique / red-teaming, and code + analysis. Use @path to include files in the prompt. Read-only: Grok runs in plan mode and cannot edit files. ${syncWaitNote()}`,
   zodSchema: askGrokArgsSchema,
   annotations: {
     title: 'Query Grok (xAI)',
